@@ -1,0 +1,60 @@
+{% extends "layouts/base-fullscreen.html" %}
+
+{% block title %} Login {% endblock %}
+
+{% block content %}   
+
+    <div class="auth-wrapper">
+        <div class="auth-content">
+            <div class="auth-bg">
+                <span class="r"></span>
+                <span class="r s"></span>
+                <span class="r s"></span>
+                <span class="r"></span>
+            </div>
+            <div class="card">
+                <div class="card-body text-center">
+
+                    <h3 class="mb-4">Login</h3>
+
+                    <span class="mb-0 text-muted">
+                        {% if msg %}
+                            <span class="text-danger">{{ msg | safe }}</span>
+                        {% else %}
+                            Masukkan username dan password disini.
+                        {% endif %} 
+                    </span>
+
+                    <br />
+                    <br />
+
+                    <form role="form" method="post" action="">
+
+                        {{ form.hidden_tag() }}                    
+
+                        <div class="input-group mb-3">
+                            {{ form.username(placeholder="Username or eMail", class="form-control") }}
+                        </div>
+                        
+                        <div class="input-group mb-3">
+                            {{ form.password(placeholder="Password", class="form-control", type="password") }}
+                        </div>
+
+                        <div class="mb-4" style="text-align: left;">
+                            <label for="remember" style="cursor: pointer; margin: 0;">
+                                <input type="checkbox" id="remember" name="remember" value="1" style="margin-right: 6px; vertical-align: middle;">
+                                Ingat saya
+                            </label>
+                        </div>
+
+                        <button type="submit" name="login" class="btn btn-primary shadow-2 mb-4">Login</button>
+
+                    </form>
+
+                    <p class="mb-0 text-muted">Kontak Admin untuk register akun anda.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock content %}

@@ -1,0 +1,82 @@
+{# Popup Export All / Export Tahun (dipakai Weekly Camera, Weekly HDD).
+   Variabel: export_all_action, export_all_title, export_all_note, export_all_formats (opsional, dict kode -> label),
+             all_years (tahun yang punya data), this_year, site (opsional),
+             export_all_method (opsional, default POST; GET = download biasa, jalan paralel dengan scan),
+             export_all_this_year (opsional, default true; false = tanpa opsi "Tahun ini") #}
+{% set ea_this_year = export_all_this_year|default(true) %}
+{% set ea_default = 'this_year' if ea_this_year else ('year' if all_years else 'all') %}
+<div class="modal fade" id="exportAllModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <form method="{{ export_all_method|default('POST') }}" action="{{ export_all_action }}" id="exportAllForm">
+        {% if site %}<input type="hidden" name="site_id" value="{{ site.id }}">{% endif %}
+        <div class="modal-header">
+          <h5 class="modal-title mb-0">{{ export_all_title }}</h5>
+          <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-3">{{ export_all_note }}</p>
+          <label class="font-weight-bold mb-2">Tahun</label>
+          {% if ea_this_year %}
+          <div class="custom-control custom-radio mb-2">
+            <input type="radio" id="ea-this-year" name="scope" value="this_year" class="custom-control-input" checked>
+            <label class="custom-control-label" for="ea-this-year">Tahun ini ({{ this_year }})</label>
+          </div>
+          {% endif %}
+          <div class="custom-control custom-radio mb-2 d-flex align-items-center">
+            <input type="radio" id="ea-year" name="scope" value="year" class="custom-control-input" {% if not all_years %}disabled{% endif %} {% if ea_default == 'year' %}checked{% endif %}>
+            <label class="custom-control-label mr-2" for="ea-year">Tahun tertentu</label>
+            <select name="year" id="ea-year-select" class="form-control form-control-sm" style="width:auto" {% if not all_years %}disabled{% endif %}>
+              {% for y in all_years %}<option value="{{ y }}">{{ y }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="custom-control custom-radio mb-3">
+            <input type="radio" id="ea-all" name="scope" value="all" class="custom-control-input" {% if ea_default == 'all' %}checked{% endif %}>
+            <label class="custom-control-label" for="ea-all">Semua tahun</label>
+          </div>
+          {% if export_all_formats %}
+          <label class="font-weight-bold mb-1" for="ea-fmt">Format</label>
+          <select name="fmt" id="ea-fmt" class="form-control form-control-sm mb-2" style="width:auto">
+            {% for code, label in export_all_formats.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+          </select>
+          {% endif %}
+          <p class="small text-muted mb-0" id="ea-summary"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-success btn-sm font-weight-bold" id="ea-submit">
+            <i class="feather icon-download"></i> Ya, Export (ZIP)
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+    var form = document.getElementById('exportAllForm');
+    if (!form) return;
+    var sel = document.getElementById('ea-year-select');
+    var info = document.getElementById('ea-summary');
+    function describe() {
+        var scope = form.querySelector('input[name=scope]:checked').value;
+        var label = scope === 'this_year' ? 'tahun {{ this_year }}' : scope === 'year' ? 'tahun ' + sel.value : 'semua tahun';
+        info.textContent = 'Akan mengexport semua site untuk ' + label + '. Proses bisa memakan waktu beberapa menit kalau site-nya banyak.';
+    }
+    // Memilih tahun di dropdown otomatis memilih opsi "Tahun tertentu"
+    sel && sel.addEventListener('change', function () { document.getElementById('ea-year').checked = true; describe(); });
+    form.querySelectorAll('input[name=scope]').forEach(function (r) { r.addEventListener('change', describe); });
+    describe();
+    form.addEventListener('submit', function () {
+        var btn = document.getElementById('ea-submit');
+        // File dikirim sebagai download, halaman tidak berpindah -> kembalikan tombol setelah beberapa detik
+        btn.disabled = true;
+        btn.innerHTML = 'Menyiapkan file...';
+        setTimeout(function () {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="feather icon-download"></i> Ya, Export (ZIP)';
+            $('#exportAllModal').modal('hide');
+        }, 4000);
+    });
+})();
+</script>

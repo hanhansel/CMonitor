@@ -1,0 +1,66 @@
+{# Popup Export per Site (Weekly Camera & Weekly HDD): pilih site, lalu 1 tahun yang punya data untuk site itu.
+   Daftar tahun per site diambil saat popup pertama kali dibuka (tidak memperlambat halaman).
+   Variabel: export_site_action (URL export), export_site_years_url (URL JSON {site_id: [tahun]}), sites #}
+<div class="modal fade" id="exportSiteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ export_site_action }}" method="GET" id="exportSiteForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">Export Excel per Site</h5>
+                    <button type="button" class="close" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="font-weight-bold" for="es-site">Pilih Site</label>
+                        <select name="site_id" id="es-site" class="form-control" required>
+                            {% for s in sites %}
+                                <option value="{{ s.id }}">{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold" for="es-year">Tahun</label>
+                        <select name="year" id="es-year" class="form-control" required disabled>
+                            <option value="">Memuat...</option>
+                        </select>
+                        <small id="es-empty" class="text-danger d-none">Site ini belum punya data.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary" id="es-submit" disabled><i class="feather icon-download"></i> Download Excel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {   // jQuery dimuat di akhir halaman
+    var site = document.getElementById('es-site'), year = document.getElementById('es-year');
+    var empty = document.getElementById('es-empty'), submit = document.getElementById('es-submit');
+    var YEARS = null;   // {site_id: [tahun, baru -> lama]}
+
+    function fillYears() {
+        var list = (YEARS && YEARS[site.value]) || [];
+        year.innerHTML = '';
+        list.forEach(function (y) { year.appendChild(new Option(y, y)); });
+        if (!list.length) year.appendChild(new Option(YEARS ? '—' : 'Memuat...', ''));
+        year.disabled = submit.disabled = !list.length;
+        empty.textContent = 'Site ini belum punya data.';
+        empty.classList.toggle('d-none', !YEARS || list.length > 0);
+    }
+
+    $('#exportSiteModal').on('show.bs.modal', function () {
+        fillYears();
+        if (YEARS) return;
+        fetch({{ export_site_years_url|tojson }}, {credentials: 'same-origin'})
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (data) { YEARS = data; fillYears(); })
+            .catch(function () {
+                empty.textContent = 'Gagal memuat daftar tahun. Tutup lalu buka lagi popup ini.';
+                empty.classList.remove('d-none');
+            });
+    });
+    site.addEventListener('change', fillYears);
+});
+</script>

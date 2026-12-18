@@ -1,0 +1,445 @@
+{# Popup Hasil Scan (dipakai di dashboard). Data: scan_run, scan_data dari routes._scan_popup_context #}
+{% from 'home/_manual_hdd.html' import hdd_form, hdd_slots %}
+{% if scan_run %}
+{% set c = scan_data.counts or {} %}
+{% set multi = scan_data.multi_site %}
+{% set can_fix = current_user.can_edit_daily_report %}
+{# Isi manual NVR / HDD yang gagal dicek: hanya untuk scan hari ini #}
+{% set can_fill = can_fix and scan_data.can_manual %}
+{% set sections = [
+    ('ctp', 'CTP', 'Online tapi snapshot gagal (Online tanpa foto)', scan_data.ctp or [], 'cam'),
+    ('nodata', 'NO DATA', 'Channel tidak ditemukan di daftar NVR', scan_data.nodata or [], 'cam'),
+    ('nvrgagal', 'NVR Tidak Bisa Dicek', 'Daftar channel NVR tidak bisa diambil; semua kameranya ikut tidak bisa dicek', scan_data.nvr_gagal or [], 'nvr'),
+    ('hddgagal', 'HDD Gagal Cek', 'Data storage NVR tidak bisa diambil', scan_data.hdd_gagal or [], 'nvr'),
+    ('hddunknown', 'Status HDD Tidak Dikenal', 'Status slot HDD yang belum dikenal Cmonitor (tidak membuat tiket)', scan_data.hdd_unknown or [], 'hdd'),
+] %}
+{% set total_issue = (scan_data.ctp or [])|length + (scan_data.nodata or [])|length + (scan_data.nvr_gagal or [])|length
+                     + (scan_data.hdd_gagal or [])|length + (scan_data.hdd_unknown or [])|length %}
+<style>
+#scanResultModal .scan-row { display: flex; align-items: center; padding: 10px 14px; border-bottom: 1px solid #eef1f5; }
+#scanResultModal .scan-row .lbl { font-weight: 600; color: #0D2A4A; }
+#scanResultModal .scan-row .desc { font-size: 12px; color: #6c757d; }
+#scanResultModal .scan-row .cnt { font-size: 18px; font-weight: 700; min-width: 48px; text-align: right; margin-right: 10px; color: #1565C0; }
+#scanResultModal .scan-row .cnt.zero { color: #adb5bd; }
+#scanResultModal .scan-toggle { width: 34px; height: 34px; padding: 0; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+#scanResultModal .scan-toggle i { margin: 0 !important; line-height: 1; }
+#scanResultModal .scan-sites { font-size: 13px; color: #0D2A4A; }
+#scanResultModal .scan-sites .badge { font-size: 12px; font-weight: 600; margin: 0 4px 4px 0; background: #E3F2FD; color: #1565C0; }
+#scanResultModal .scan-detail { background: #f8fafd; padding: 8px 14px 12px; border-bottom: 1px solid #eef1f5; max-height: 260px; overflow: auto; }
+#scanResultModal .scan-detail table { font-size: 12px; margin: 0; background: #fff; }
+#scanResultModal .scan-detail th, #scanResultModal .scan-detail td { padding: 4px 8px !important; vertical-align: middle; }
+#scanResultModal .scan-sum span { display: inline-block; margin: 0 10px 4px 0; font-size: 13px; }
+#scanResultModal .ctp-edit { padding: 2px 8px; color: #000; }
+#scanResultModal .ctp-edit i { margin: 0 !important; color: #000; }
+#scanResultModal .ctp-fix-row td { background: #F5F9FF; }
+#scanResultModal .ctp-fix-form select, #scanResultModal .ctp-fix-form input[type=file] { font-size: 12px; }
+#scanResultModal .scan-fixed { font-size: 12px; color: #6c757d; margin-right: 8px; }
+#scanResultModal .scan-detail.tall { max-height: 65vh; }
+#scanResultModal .fill-panel { background: #fff; border: 1px solid #dbe6f5; border-radius: 4px; padding: 10px; }
+#scanResultModal .fill-panel td { background: #fff; }
+#scanResultModal .fill-panel select, #scanResultModal .fill-panel input { font-size: 12px; }
+#scanResultModal .fill-panel .mh-table input[type=text] { min-width: 64px; }
+#scanResultModal .fill-thumb { height: 54px; max-width: 96px; object-fit: cover; border: 1px solid #cfd8e3; border-radius: 3px; margin-bottom: 4px; }
+</style>
+<div class="modal fade" id="scanResultModal" tabindex="-1" role="dialog" aria-hidden="true" data-run-id="{{ scan_run.id }}">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-0">Hasil Scan</h5>
+          <small class="text-muted">{{ scan_run.scope }} · {{ scan_run.finished_at.strftime('%d %b %Y %H:%M') if scan_run.finished_at else '-' }}</small>
+        </div>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body p-0">
+        {% if scan_data.sites %}
+        <div class="scan-sites px-3 pt-3">
+          <span class="mr-1">Site di-scan ({{ scan_data.sites|length }}):</span>
+          {% for s in scan_data.sites %}<span class="badge">{{ s }}</span>{% endfor %}
+        </div>
+        {% endif %}
+        <div class="scan-sum px-3 pt-2 pb-2">
+          <span>Online: <b>{{ c.online or 0 }}</b></span>
+          <span>Offline: <b>{{ c.offline or 0 }}</b></span>
+          <span>Available: <b>{{ c.available or 0 }}</b></span>
+          <span>NVR terbaca: <b>{{ c.nvr_ok or 0 }}</b> / {{ (c.nvr_ok or 0) + (c.nvr_gagal or 0) }}</span>
+        </div>
+        <div id="scan-fix-msg" class="alert alert-success mx-3 py-2 small" style="display:none"></div>
+        {% if total_issue == 0 %}
+          <div class="alert alert-success mx-3">Tidak ada CTP, NO DATA, maupun NVR yang tidak bisa dicek pada scan ini.</div>
+        {% endif %}
+
+        {% for key, label, desc, items, kind in sections %}
+        {% if items or key in ('ctp', 'nodata', 'nvrgagal') %}
+        <div class="scan-row">
+          <div class="flex-grow-1">
+            <div class="lbl">{{ label }}</div>
+            <div class="desc">{{ desc }}</div>
+          </div>
+          {% set open_items = items|rejectattr('fixed')|list %}
+          {% set fixed_n = items|length - open_items|length %}
+          <span class="scan-fixed" id="scan-fixed-{{ key }}">{% if fixed_n %}{{ fixed_n }} sudah diperbaiki{% endif %}</span>
+          <div class="cnt {% if not open_items %}zero{% endif %}" id="scan-cnt-{{ key }}">{{ open_items|length }}</div>
+          <button type="button" class="btn btn-outline-primary scan-toggle" data-toggle="collapse" data-target="#scan-detail-{{ key }}"
+                  title="Lihat detail" {% if not items %}disabled{% endif %}>
+            <i class="feather icon-eye"></i>
+          </button>
+        </div>
+        {% if items %}
+        {% set fill_col = can_fill and key in ('nvrgagal', 'hddgagal') %}
+        <div class="collapse scan-detail {% if fill_col %}tall{% endif %}" id="scan-detail-{{ key }}">
+          <table class="table table-sm table-bordered">
+            <thead class="thead-light">
+              <tr>
+                {% if multi %}<th>Site</th>{% endif %}
+                <th>NVR</th>
+                {% if kind == 'cam' %}<th class="text-center">CH</th><th>Kamera</th>{% if key == 'ctp' and can_fix %}<th class="text-center">Perbaiki</th>{% endif %}
+                {% elif kind == 'nvr' %}<th>IP</th>{% if key == 'nvrgagal' %}<th class="text-center">Kamera terdampak</th>{% endif %}<th>Alasan</th>{% if fill_col %}<th class="text-center">Isi manual</th>{% endif %}
+                {% else %}<th class="text-center">Slot</th><th>Status</th>{% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for x in items %}
+              <tr>
+                {% if multi %}<td>{{ x.site }}</td>{% endif %}
+                <td>{{ x.nvr }}</td>
+                {% if kind == 'cam' %}<td class="text-center">{{ x.channel }}</td><td>{{ x.camera }}</td>
+                  {% if key == 'ctp' and can_fix %}
+                  <td class="text-center" id="ctp-action-{{ x.camera_id }}">
+                    {% if x.fixed %}<span class="badge badge-success">&#10003; {{ x.fixed }}</span>
+                    {% elif x.camera_id %}<button type="button" class="btn btn-sm btn-light ctp-edit" data-cam="{{ x.camera_id }}" title="Perbaiki status kamera ini"><i class="feather icon-edit-2"></i></button>
+                    {% else %}-{% endif %}
+                  </td>
+                  {% endif %}
+                {% elif kind == 'nvr' %}<td>{{ x.ip }}</td>{% if key == 'nvrgagal' %}<td class="text-center">{{ x.cams if x.cams is defined else '-' }}</td>{% endif %}<td>{{ x.reason }}</td>
+                  {% if fill_col %}
+                  <td class="text-center text-nowrap" id="fill-action-{{ key }}-{{ x.nvr_id }}" data-fixed="{{ 1 if x.fixed else 0 }}">
+                    {% if x.nvr_id %}
+                      <span class="badge badge-success fill-badge" {% if not x.fixed %}style="display:none"{% endif %}>&#10003; <span class="fill-badge-text">{{ x.fixed or '' }}</span></span>
+                      {% if key == 'hddgagal' and x.with_nvr %}
+                      {# HDD NVR ini diisi di panel NVR Tidak Bisa Dicek (1x Simpan bersama kameranya) #}
+                      <small class="text-muted d-block fill-with-nvr">Diisi di bagian NVR Tidak Bisa Dicek</small>
+                      {% else %}
+                      <button type="button" class="btn btn-sm btn-light ctp-edit fill-edit" data-target="fill-{{ key }}-{{ x.nvr_id }}"
+                              title="{{ 'Isi status NVR, kamera & HDD-nya secara manual' if key == 'nvrgagal' else 'Isi data HDD secara manual' }}"><i class="feather icon-edit-2"></i></button>
+                      {% endif %}
+                    {% else %}-{% endif %}
+                  </td>
+                  {% endif %}
+                {% else %}<td class="text-center">{{ x.slot }}</td><td>{{ x.status }}</td>{% endif %}
+              </tr>
+              {% if key == 'ctp' and can_fix and x.camera_id and not x.fixed %}
+              <tr class="ctp-fix-row" id="ctp-fix-{{ x.camera_id }}" style="display:none">
+                <td colspan="{{ 5 if multi else 4 }}">
+                  <form class="ctp-fix-form d-flex flex-wrap align-items-center" data-cam="{{ x.camera_id }}">
+                    <input type="hidden" name="camera_id" value="{{ x.camera_id }}">
+                    <select name="new_status" class="form-control form-control-sm ctp-status mr-2 mb-1" style="width:auto">
+                      {% for v, l in scan_data.camera_status_options %}<option value="{{ v }}">{{ 'Online (foto opsional)' if v == 'Online' else l }}</option>{% endfor %}
+                    </select>
+                    <span class="ctp-file-wrap mr-2 mb-1"><input type="file" name="screenshot_file" accept="image/*" class="form-control-file"></span>
+                    <button type="submit" class="btn btn-primary btn-sm mr-1 mb-1">Simpan</button>
+                    <button type="button" class="btn btn-light btn-sm ctp-cancel mb-1">Batal</button>
+                    <span class="ctp-msg small text-danger ml-2"></span>
+                  </form>
+                </td>
+              </tr>
+              {% endif %}
+              {% if fill_col and x.nvr_id and not (key == 'hddgagal' and x.with_nvr) %}
+              <tr class="ctp-fix-row" id="fill-{{ key }}-{{ x.nvr_id }}" style="display:none">
+                <td colspan="{{ (1 if multi else 0) + (5 if key == 'nvrgagal' else 4) }}">
+                  <div class="fill-panel">
+                  {% if key == 'nvrgagal' %}
+                    <form class="nvr-fill-form">
+                      <input type="hidden" name="nvr_id" value="{{ x.nvr_id }}">
+                      <div class="d-flex flex-wrap align-items-center mb-2">
+                        <label class="mb-0 mr-2 small font-weight-bold">Status NVR</label>
+                        <select name="nvr_status" class="form-control form-control-sm mr-3" style="width:auto">
+                          {% for v, l in scan_data.nvr_status_options %}<option value="{{ v }}" {% if v == x.fill_nvr_status %}selected{% endif %}>{{ l }}</option>{% endfor %}
+                        </select>
+                        {% if x.fill_cams %}<button type="button" class="btn btn-outline-success btn-sm fill-all-online">Semua Online</button>{% endif %}
+                      </div>
+                      {% if x.fill_cams %}
+                      <table class="table table-sm table-bordered mb-2">
+                        <thead class="thead-light"><tr><th class="text-center">CH</th><th>Kamera</th><th>Status</th><th>Foto (opsional)</th></tr></thead>
+                        <tbody>
+                          {% for cam in x.fill_cams %}
+                          <tr data-cam="{{ cam.id }}">
+                            <td class="text-center">{{ cam.channel }}</td>
+                            <td>{{ cam.name }}</td>
+                            <td>
+                              <select name="status_{{ cam.id }}" class="form-control form-control-sm fill-cam-status">
+                                {% for v, l in scan_data.camera_status_options %}<option value="{{ v }}" {% if v == cam.status %}selected{% endif %}>{{ l }}</option>{% endfor %}
+                              </select>
+                            </td>
+                            <td>
+                              {# Foto yang SUDAH tersimpan hari ini (klik untuk ukuran penuh); pilih file baru untuk mengganti #}
+                              <div class="fill-photo-saved">{% if cam.photo_url %}<a href="{{ cam.photo_url }}" target="_blank" title="Foto tersimpan — klik untuk lihat"><img src="{{ cam.photo_url }}" class="fill-thumb" alt="Foto {{ cam.name }}"></a>{% endif %}</div>
+                              <input type="file" name="photo_{{ cam.id }}" accept="image/*" class="form-control-file fill-photo" {% if cam.status != 'Online' %}style="display:none"{% endif %}>
+                            </td>
+                          </tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                      {% else %}
+                      <div class="alert alert-warning py-2 small mb-2">
+                        Belum ada kamera untuk NVR ini. Tambahkan dulu di <a href="{{ url_for('home_blueprint.settings_page') }}">Pengaturan NVR &amp; Site</a>
+                        (tombol Kamera di baris NVR), lalu buka Hasil Scan ini lagi. Status NVR tetap bisa disimpan sekarang.
+                      </div>
+                      {% endif %}
+                      {% if x.fill_hdd %}
+                      <div class="small font-weight-bold mb-1 mt-2">HDD</div>
+                      {{ hdd_slots(x.fill_slots) }}
+                      {% endif %}
+                      <div class="d-flex flex-wrap align-items-center mt-2">
+                        <button type="submit" class="btn btn-primary btn-sm mr-1 fill-save">Simpan Semua</button>
+                        <button type="button" class="btn btn-light btn-sm fill-cancel">Tutup panel</button>
+                        <span class="fill-msg small ml-2"></span>
+                      </div>
+                    </form>
+                  {% else %}
+                    {{ hdd_form(x.nvr_id, x.fill_slots, 'popup') }}
+                  {% endif %}
+                  </div>
+                </td>
+              </tr>
+              {% endif %}
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+        {% endif %}
+        {% endfor %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-sm" data-dismiss="modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// Perbaiki kamera CTP langsung dari popup (tanpa reload). Vanilla JS: tidak bergantung pada versi jQuery.
+(function () {
+    var modal = document.getElementById('scanResultModal');
+    if (!modal) return;
+    var anyFixed = false;
+    function showInfo(text) {
+        var info = document.getElementById('scan-fix-msg');
+        info.textContent = text;
+        info.style.display = '';
+    }
+    // Baris NVR / HDD yang sudah diisi manual: badge + kurangi hitungan (sekali saja per baris)
+    function markFilled(key, nvrId, res) {
+        anyFixed = true;
+        var cell = document.getElementById('fill-action-' + key + '-' + nvrId);
+        if (cell) {
+            cell.querySelector('.fill-badge-text').textContent = res.label;
+            cell.querySelector('.fill-badge').style.display = '';
+            if (cell.getAttribute('data-fixed') !== '1') {
+                cell.setAttribute('data-fixed', '1');
+                var cnt = document.getElementById('scan-cnt-' + key);
+                var n = Math.max(0, parseInt(cnt.textContent, 10) - 1);
+                cnt.textContent = n;
+                if (n === 0) cnt.classList.add('zero');
+                var fixedEl = document.getElementById('scan-fixed-' + key);
+                fixedEl.textContent = ((parseInt(fixedEl.textContent, 10) || 0) + 1) + ' sudah diperbaiki';
+            }
+        }
+        showInfo(res.message);
+    }
+    // Tombol simpan panel isi manual: biru gelap = ada isian belum disimpan, terang = sudah tersimpan
+    var SAVE_TEXT = { 'nvr-fill-form': 'Simpan Semua', 'manual-hdd-form': 'Simpan HDD' };
+    function fillFormOf(el) { return el.closest('.nvr-fill-form, .manual-hdd-form'); }
+    function saveBtn(form) { return form.querySelector('button[type=submit]'); }
+    function msgEl(form) { return form.querySelector('.fill-msg, .mh-msg'); }
+    function setDirty(form) {
+        form.setAttribute('data-dirty', '1');
+        var b = saveBtn(form);
+        b.disabled = false;
+        b.className = b.className.replace(/\bbtn-(light|primary)\b/g, '') + ' btn-primary';
+        b.textContent = SAVE_TEXT[form.classList.contains('nvr-fill-form') ? 'nvr-fill-form' : 'manual-hdd-form'];
+    }
+    function setSaved(form, message) {
+        form.removeAttribute('data-dirty');
+        var b = saveBtn(form);
+        b.className = b.className.replace(/\bbtn-(light|primary)\b/g, '') + ' btn-light';
+        b.textContent = '✓ Tersimpan';
+        b.disabled = true;
+        var m = msgEl(form);
+        m.textContent = message || '';
+        m.className = m.className.replace(/\btext-(success|danger)\b/g, '') + ' text-success';
+    }
+    function setError(form, message) {
+        var m = msgEl(form);
+        m.textContent = message;
+        m.className = m.className.replace(/\btext-(success|danger)\b/g, '') + ' text-danger';
+    }
+    function hasUnsaved() { return !!modal.querySelector('form[data-dirty]'); }
+    function togglePhoto(select) {
+        var tr = select.closest('tr');
+        var photo = tr.querySelector('.fill-photo');
+        if (!photo) return;
+        var online = select.value === 'Online';
+        photo.style.display = online ? '' : 'none';
+        if (!online) photo.value = '';
+        var saved = tr.querySelector('.fill-photo-saved');
+        if (saved) saved.style.display = online ? '' : 'none';
+    }
+    // Setelah Simpan Semua: tampilkan foto yang benar-benar tersimpan di server (bukti upload berhasil)
+    function showSavedPhotos(form, photos) {
+        Object.keys(photos || {}).forEach(function (camId) {
+            var tr = form.querySelector('tr[data-cam="' + camId + '"]');
+            if (!tr) return;
+            var box = tr.querySelector('.fill-photo-saved');
+            box.innerHTML = '';
+            box.style.display = '';
+            if (photos[camId]) {
+                var a = document.createElement('a');
+                a.href = photos[camId]; a.target = '_blank'; a.title = 'Foto tersimpan — klik untuk lihat';
+                var img = document.createElement('img');
+                img.src = photos[camId] + '?t=' + Date.now(); img.className = 'fill-thumb'; img.alt = 'Foto';
+                a.appendChild(img);
+                box.appendChild(a);
+            }
+            var input = tr.querySelector('.fill-photo');
+            if (input) input.value = '';   // sudah terkirim; pilih lagi hanya kalau mau mengganti foto
+        });
+    }
+    // Tutup popup setelah ada yang disimpan -> dashboard dimuat ulang. Selama memuat, layar ditutup overlay
+    // supaya tombol lain (mis. Update To Report) tidak terklik di tengah reload lalu batal tanpa terasa.
+    function reloadDashboard() {
+        var ov = document.getElementById('global-loading-overlay');
+        if (ov) {
+            var p = ov.querySelector('p');
+            if (p) p.textContent = 'Memuat ulang dashboard... tunggu sampai selesai, baru klik Update To Report.';
+            ov.style.zIndex = '3000';
+            ov.style.display = 'flex';
+        }
+        window.location.reload();
+    }
+
+    modal.addEventListener('click', function (e) {
+        var fillEdit = e.target.closest('.fill-edit');
+        if (fillEdit) {
+            var fr = document.getElementById(fillEdit.getAttribute('data-target'));
+            fr.style.display = fr.style.display === 'none' ? '' : 'none';
+            return;
+        }
+        var edit = e.target.closest('.ctp-edit');
+        if (edit) {
+            var row = document.getElementById('ctp-fix-' + edit.getAttribute('data-cam'));
+            row.style.display = row.style.display === 'none' ? '' : 'none';
+            return;
+        }
+        var cancel = e.target.closest('.ctp-cancel, .fill-cancel');
+        if (cancel) { cancel.closest('tr.ctp-fix-row').style.display = 'none'; return; }
+        var allOnline = e.target.closest('.fill-all-online');
+        if (allOnline) {
+            var af = allOnline.closest('form');
+            af.querySelectorAll('.fill-cam-status').forEach(function (s) {
+                s.value = 'Online';
+                togglePhoto(s);
+            });
+            setDirty(af);
+            return;
+        }
+        // Tutup popup setelah ada perbaikan -> muat ulang dashboard supaya statusnya ikut baru
+        if (anyFixed && e.target.closest('[data-dismiss="modal"]')) { reloadDashboard(); }
+    });
+    // Tombol Tutup / x saat masih ada isian manual yang belum disimpan -> tanya dulu (capture: sebelum Bootstrap menutup)
+    modal.addEventListener('click', function (e) {
+        if (!e.target.closest('[data-dismiss="modal"]') || !hasUnsaved()) return;
+        if (!confirm('Ada isian manual yang BELUM disimpan (tombol Simpan masih biru).\n\nTutup tanpa menyimpan?')) {
+            e.stopPropagation(); e.preventDefault();
+            return;
+        }
+        modal.querySelectorAll('form[data-dirty]').forEach(function (f) { f.removeAttribute('data-dirty'); });
+    }, true);
+    window.addEventListener('beforeunload', function (e) {
+        if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; }
+    });
+    function onEdit(e) {
+        var f = fillFormOf(e.target);
+        if (f && modal.contains(f)) setDirty(f);
+    }
+    modal.addEventListener('input', onEdit);
+    modal.addEventListener('change', function (e) {
+        if (e.target.classList.contains('ctp-status')) {
+            var wrap = e.target.closest('form').querySelector('.ctp-file-wrap');
+            wrap.style.display = e.target.value === 'Online' ? '' : 'none';
+        }
+        if (e.target.classList.contains('fill-cam-status')) togglePhoto(e.target);
+        onEdit(e);
+    });
+    // Form HDD sendiri (lihat _manual_hdd.html) memicu 'manual-saved' setelah tersimpan
+    modal.addEventListener('manual-saved', function (e) {
+        var row = e.target.closest('tr.ctp-fix-row');
+        if (!row) return;
+        var parts = row.id.split('-');   // fill-<key>-<nvr_id>
+        setSaved(e.target, e.detail.message);
+        markFilled(parts[1], parts[2], e.detail);
+    });
+    modal.addEventListener('submit', function (e) {
+        var fillForm = e.target.closest('.nvr-fill-form');
+        if (fillForm) {
+            // 1x Simpan Semua: status NVR + semua kamera (+ HDD kalau ada di panel ini)
+            e.preventDefault();
+            var fbtn = saveBtn(fillForm);
+            var ffd = new FormData(fillForm);
+            ffd.append('run_id', modal.getAttribute('data-run-id'));
+            fbtn.disabled = true; fbtn.textContent = 'Menyimpan...'; msgEl(fillForm).textContent = '';
+            fetch("{{ url_for('home_blueprint.scan_fill_nvr') }}", {
+                method: 'POST', body: ffd, headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin'
+            }).then(function (r) {
+                return r.json().catch(function () { return { ok: false, message: 'Respons server tidak valid (sesi habis?).' }; });
+            }).then(function (res) {
+                if (!res.ok) { setDirty(fillForm); setError(fillForm, res.message || 'Gagal menyimpan.'); return; }
+                setSaved(fillForm, res.message);
+                showSavedPhotos(fillForm, res.photos);
+                markFilled('nvrgagal', res.nvr_id, res);
+                if (res.hdd_saved) markFilled('hddgagal', res.nvr_id, res);
+            }).catch(function () {
+                setDirty(fillForm); setError(fillForm, 'Gagal terhubung ke server.');
+            });
+            return;
+        }
+        var form = e.target.closest('.ctp-fix-form');
+        if (!form) return;
+        e.preventDefault();
+        var msg = form.querySelector('.ctp-msg');
+        var fd = new FormData(form);
+        fd.append('run_id', modal.getAttribute('data-run-id'));
+        var btn = form.querySelector('button[type=submit]');
+        btn.disabled = true; btn.textContent = 'Menyimpan...'; msg.textContent = '';
+        fetch("{{ url_for('home_blueprint.scan_fix_camera') }}", {
+            method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function (r) { return r.json(); }).then(function (res) {
+            if (!res.ok) { msg.textContent = res.message || 'Gagal menyimpan.'; return; }
+            anyFixed = true;
+            var cam = form.getAttribute('data-cam');
+            var cell = document.getElementById('ctp-action-' + cam);
+            cell.innerHTML = '';
+            var badge = document.createElement('span');
+            badge.className = 'badge badge-success';
+            badge.textContent = '\u2713 ' + res.label;
+            cell.appendChild(badge);
+            document.getElementById('ctp-fix-' + cam).style.display = 'none';
+            var cnt = document.getElementById('scan-cnt-ctp');
+            var n = Math.max(0, parseInt(cnt.textContent, 10) - 1);
+            cnt.textContent = n;
+            if (n === 0) cnt.classList.add('zero');
+            var fixedEl = document.getElementById('scan-fixed-ctp');
+            var done = (parseInt(fixedEl.textContent, 10) || 0) + 1;
+            fixedEl.textContent = done + ' sudah diperbaiki';
+            showInfo(res.message);
+        }).catch(function () {
+            msg.textContent = 'Gagal terhubung ke server.';
+        }).finally(function () {
+            btn.disabled = false; btn.textContent = 'Simpan';
+        });
+    });
+})();
+</script>
+{% if can_fill %}{% include 'home/_manual_hdd.html' %}{% endif %}
+{% endif %}

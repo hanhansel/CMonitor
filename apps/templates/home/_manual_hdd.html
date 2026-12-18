@@ -1,0 +1,131 @@
+{# Form isi manual HDD (dipakai popup Hasil Scan & halaman Weekly HDD).
+   - {% from 'home/_manual_hdd.html' import hdd_form, hdd_slots %}
+       hdd_slots(...) -> hanya tabel slot (dipakai di dalam form lain, mis. panel NVR di popup: 1x Simpan untuk semuanya)
+       hdd_form(...)  -> form HDD lengkap dengan tombol Simpan HDD sendiri
+   - {% include 'home/_manual_hdd.html' %}  -> sekali per halaman (template baris slot + script)
+   Status slot: Normal / No Disk / Error (Error = rusak -> aturan tiket HDD biasa).
+   Baris yang status-nya masih "-- Pilih --" tidak disimpan. #}
+
+{% macro _slot_row(s, no='') %}
+<tr class="mh-slot">
+  <td class="text-center align-middle mh-no">{{ no }}</td>
+  <td>
+    <select name="slot_status" class="form-control form-control-sm mh-status">
+      <option value="" {% if not s.status %}selected{% endif %}>-- Pilih --</option>
+      {% for st in ['Normal', 'No Disk', 'Error'] %}<option value="{{ st }}" {% if s.status == st %}selected{% endif %}>{{ st }}</option>{% endfor %}
+    </select>
+  </td>
+  <td><input type="text" name="slot_cap" class="form-control form-control-sm mh-size" inputmode="decimal" placeholder="3.64" value="{{ s.cap or '' }}"></td>
+  <td><input type="text" name="slot_free" class="form-control form-control-sm mh-size" inputmode="decimal" placeholder="1.20" value="{{ s.free or '' }}"></td>
+  <td>
+    <select name="slot_unit" class="form-control form-control-sm">
+      {% for u in ['TB', 'GB'] %}<option value="{{ u }}" {% if (s.unit or 'TB') == u %}selected{% endif %}>{{ u }}</option>{% endfor %}
+    </select>
+  </td>
+  <td><input type="text" name="slot_brand" class="form-control form-control-sm" maxlength="50" placeholder="Seagate" value="{{ s.brand or '' }}"></td>
+  <td class="text-center align-middle"><button type="button" class="btn btn-sm btn-link text-danger p-0 mh-del-slot" title="Hapus slot">&times;</button></td>
+</tr>
+{% endmacro %}
+
+{% macro hdd_slots(slots=[]) %}
+<div class="mh-block">
+  <table class="table table-sm table-bordered mb-2 mh-table">
+    <thead class="thead-light">
+      <tr><th class="text-center">Slot</th><th>Status</th><th>Kapasitas</th><th>Sisa</th><th>Satuan</th><th>Merk (opsional)</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for s in (slots or [{}]) %}{{ _slot_row(s, loop.index) }}{% endfor %}
+    </tbody>
+  </table>
+  <button type="button" class="btn btn-light btn-sm mb-1 mh-add-slot">+ Tambah slot</button>
+  <small class="text-muted d-block">Slot No Disk tidak dapat di edit</small>
+</div>
+{% endmacro %}
+
+{% macro hdd_form(nvr_id, slots=[], source='popup') %}
+<form class="manual-hdd-form">
+  <input type="hidden" name="nvr_id" value="{{ nvr_id or '' }}">
+  <input type="hidden" name="source" value="{{ source }}">
+  {{ hdd_slots(slots) }}
+  <div class="d-flex flex-wrap align-items-center mt-2">
+    <button type="submit" class="btn btn-primary btn-sm mr-2 mb-1 mh-save">Simpan HDD</button>
+    {% if source == 'popup' %}<button type="button" class="btn btn-light btn-sm mb-1 fill-cancel">Batal</button>{% endif %}
+    <span class="mh-msg small text-danger ml-2"></span>
+  </div>
+</form>
+{% endmacro %}
+
+<template id="mh-slot-template">{{ _slot_row({}) }}</template>
+<script>
+// Slot HDD manual: tambah / hapus slot. Form HDD sendiri (.manual-hdd-form) disimpan lewat AJAX dan
+// memicu event 'manual-saved' (detail = balasan server). Vanilla JS (tidak bergantung versi jQuery).
+(function () {
+    if (window.__manualHddReady) return;
+    window.__manualHddReady = true;
+
+    function renumber(block) {
+        block.querySelectorAll('.mh-slot').forEach(function (tr, i) { tr.querySelector('.mh-no').textContent = i + 1; });
+    }
+    function syncRow(tr) {
+        // No Disk: kapasitas tidak dipakai (readonly, bukan disabled, supaya urutan isian slot tetap sejajar)
+        var noDisk = tr.querySelector('.mh-status').value === 'No Disk';
+        tr.querySelectorAll('.mh-size').forEach(function (el) {
+            el.readOnly = noDisk;
+            if (noDisk) el.value = '';
+        });
+    }
+    function init(root) { (root || document).querySelectorAll('.mh-block .mh-slot').forEach(syncRow); }
+    window.manualHddInit = init;
+
+    document.addEventListener('click', function (e) {
+        var add = e.target.closest('.mh-add-slot');
+        if (add) {
+            var block = add.closest('.mh-block');
+            block.querySelector('.mh-table tbody').appendChild(document.getElementById('mh-slot-template').content.cloneNode(true));
+            renumber(block);
+            block.dispatchEvent(new Event('change', { bubbles: true }));  // tandai ada perubahan
+            return;
+        }
+        var del = e.target.closest('.mh-del-slot');
+        if (del) {
+            var b = del.closest('.mh-block');
+            if (b.querySelectorAll('.mh-slot').length > 1) {
+                del.closest('tr').remove();
+                renumber(b);
+                b.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+    });
+    document.addEventListener('change', function (e) {
+        if (e.target.classList && e.target.classList.contains('mh-status')) syncRow(e.target.closest('tr'));
+    });
+    document.addEventListener('submit', function (e) {
+        var form = e.target.closest('.manual-hdd-form');
+        if (!form) return;
+        e.preventDefault();
+        var msg = form.querySelector('.mh-msg');
+        var btn = form.querySelector('button[type=submit]');
+        var fd = new FormData(form);
+        var runHolder = form.closest('[data-run-id]');
+        if (runHolder) fd.append('run_id', runHolder.getAttribute('data-run-id'));
+        var oldText = btn.textContent;
+        btn.disabled = true; btn.textContent = 'Menyimpan...'; msg.textContent = '';
+        fetch("{{ url_for('home_blueprint.manual_hdd') }}", {
+            method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin'
+        }).then(function (r) {
+            return r.json().catch(function () { return { ok: false, message: 'Respons server tidak valid (sesi habis?).' }; });
+        }).then(function (res) {
+            if (!res.ok) { msg.textContent = res.message || 'Gagal menyimpan.'; return; }
+            form.dispatchEvent(new CustomEvent('manual-saved', { bubbles: true, detail: res }));
+        }).catch(function () {
+            msg.textContent = 'Gagal terhubung ke server.';
+        }).finally(function () {
+            // Kalau halaman sudah mengganti tombol (mis. jadi "Tersimpan"), jangan ditimpa
+            if (btn.textContent === 'Menyimpan...') { btn.disabled = false; btn.textContent = oldText; }
+        });
+    });
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { init(); });
+    else init();
+})();
+</script>

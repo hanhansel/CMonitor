@@ -1,0 +1,65 @@
+{# Popup Cmonitor Relay untuk tombol Update Manual (dashboard). Logika di index.html (block javascripts).
+   Update Manual dari PC lain: NVR dibaca lewat Cmonitor Relay di PC itu (PC yang memakai VPN). #}
+<div class="modal fade" id="relayModal" tabindex="-1" role="dialog" aria-labelledby="relayModalTitle" aria-hidden="true"
+     data-backdrop="static">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title mb-0" id="relayModalTitle"><i class="fas fa-network-wired mr-1"></i> Cmonitor Relay</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">
+
+        <div class="relay-step" data-step="checking">
+          <span class="spinner-border spinner-border-sm mr-2" role="status" aria-hidden="true"></span>
+          Memeriksa Cmonitor Relay di PC ini...
+        </div>
+
+        <div class="relay-step" data-step="not_running" style="display:none;">
+          <p class="mb-2">Cmonitor tidak bisa menghubungi Cmonitor Relay di PC ini (<strong class="relay-ip"></strong>).
+            Cmonitor Relay membaca NVR lewat VPN di PC ini untuk server Cmonitor.</p>
+          <ol class="pl-3 mb-3">
+            <li>Unduh dan buka <strong>Cmonitor_Relay.exe</strong> (kalau sudah ada, cukup dibuka).</li>
+            <li>Kalau Windows bertanya soal akses jaringan, pilih <strong>Allow access</strong>.</li>
+            <li>Sudah terbuka tapi tetap di sini? Kalau jendela Cmonitor Relay menampilkan peringatan rute,
+              klik <strong>Perbaiki rute ke server</strong>.</li>
+          </ol>
+          <a href="{{ url_for('home_blueprint.relay_download') }}" class="btn btn-primary btn-sm">
+            <i class="fas fa-download mr-1"></i> Unduh Cmonitor Relay
+          </a>
+          <p class="text-muted small mt-3 mb-0">
+            <span class="spinner-border spinner-border-sm mr-1" role="status" aria-hidden="true"></span>
+            Menunggu Cmonitor Relay... scan dimulai sendiri setelah relay siap.
+          </p>
+        </div>
+
+        <div class="relay-step" data-step="confirm" style="display:none;">
+          <p class="mb-2">Klik <strong>Izinkan</strong> di jendela Cmonitor Relay.</p>
+          <p class="text-muted small mb-2">Setelah itu Windows meminta izin admin (UAC) untuk memasang rute ke server:
+            klik <strong>Yes</strong>. Ini hanya sekali.</p>
+          <p class="text-muted small mb-0">
+            <span class="spinner-border spinner-border-sm mr-1" role="status" aria-hidden="true"></span>
+            Menunggu izin... scan dimulai sendiri setelah diizinkan.
+          </p>
+        </div>
+
+        <div class="relay-step" data-step="sites" style="display:none;">
+          <p class="mb-2">Lebih dari 1 site dengan AI Report aktif:</p>
+          <ul class="relay-sites mb-2"></ul>
+          <p class="text-muted small mb-0">VPN hanya tersambung ke 1 site. NVR di site lain akan tercatat
+            <strong>Tidak Bisa Dicek</strong>. Matikan AI Report site lain di NVR &amp; Site Settings kalau tidak ikut di-scan.</p>
+        </div>
+
+        <div class="relay-step" data-step="message" style="display:none;">
+          <p class="relay-message mb-0"></p>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Batal</button>
+        <button type="button" class="btn btn-warning btn-sm" id="relay-retry" style="display:none;">Coba lagi</button>
+        <button type="button" class="btn btn-success btn-sm" id="relay-continue" style="display:none;">Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+</div>

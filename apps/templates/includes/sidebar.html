@@ -1,0 +1,125 @@
+<nav class="pcoded-navbar">
+  <div class="navbar-wrapper">
+    <div class="navbar-content scroll-div">
+      <ul class="nav pcoded-inner-navbar">
+
+        <li class="nav-item pcoded-menu-caption">
+          <label>Cmonitor</label>
+        </li>
+
+        {% if current_user.can_view_dashboard %}
+        <li data-username="dashboard" class="nav-item {% if 'index' in segment %} active {% endif %}">
+          <a href="/" class="nav-link">
+            <span class="pcoded-micon"><i class="feather icon-home"></i></span>
+            <span class="pcoded-mtext">Dashboard</span>
+          </a>
+        </li>
+        {% endif %}
+
+        {% if current_user.can_view_weekly_report %}
+        <li data-username="weekly report" class="nav-item pcoded-hasmenu {% if 'weekly_report' in segment or 'hdd_report' in segment %}active pcoded-trigger{% endif %}">
+            <a href="#!" class="nav-link">
+                <span class="pcoded-micon"><i class="feather icon-calendar"></i></span>
+                <span class="pcoded-mtext">Weekly Report</span>
+            </a>
+            <ul class="pcoded-submenu">
+              {% if current_user.can_view_report %}
+                <li class="{% if 'weekly_report' in segment %}active{% endif %}">
+                    <a href="/weekly_report">Weekly Camera Report</a>
+                </li>
+                {% endif %}
+                {% if current_user.can_view_weekly_hdd %}
+                <li class="{% if 'hdd_report' in segment %}active{% endif %}">
+                    <a href="/hdd_report">Weekly HDD Report</a>
+                </li>
+                {% endif %}
+            </ul>
+        </li>
+        {% endif %}
+
+        {% if current_user.can_view_daily_report %}
+        <li data-username="daily report" class="nav-item pcoded-hasmenu">
+            <a href="#!" class="nav-link">
+                <span class="pcoded-micon"><i class="feather icon-clock"></i></span>
+                <span class="pcoded-mtext">Daily Report</span>
+            </a>
+            <ul class="pcoded-submenu">
+              {% if current_user.can_view_daily_camera %}
+                <li class="">
+                    <a href="#">Daily Camera Report</a>
+                </li>
+                {% endif %}
+                {% if current_user.can_view_daily_hdd %}
+                <li class="">
+                    <a href="#">Daily HDD Report</a>
+                </li>
+                {% endif %}
+            </ul>
+        </li>
+        {% endif %}
+
+        {% if current_user.can_view_sts_management %}
+        <li data-username="sts management" class="nav-item pcoded-hasmenu {% if 'sts_checker' in segment or 'auto_email_settings' in segment %}active pcoded-trigger{% endif %}">
+            <a href="#!" class="nav-link">
+                <span class="pcoded-micon"><i class="feather icon-alert-triangle"></i></span>
+                <span class="pcoded-mtext">STS Management</span>
+            </a>
+            <ul class="pcoded-submenu">
+              {% if current_user.can_view_sts %}
+                <li class="{% if 'sts_checker' in segment %}active{% endif %}">
+                    <a href="/sts_checker">STS Checker</a>
+                </li>
+                {% endif %}
+                {% if current_user.can_manage_sts_log %}
+                <li class="{% if 'sts_log' in segment %}active{% endif %}">
+                    <a href="/sts_log">STS Log</a>
+                </li>
+                {% endif %}
+                {% if current_user.can_view_sts_archive %}
+                <li class="{% if 'sts_archive' in segment %}active{% endif %}">
+                    <a href="/sts_archive">STS Archive</a>
+                </li>
+                {% endif %}
+                {% if current_user.can_manage_email_settings %}
+                <li class="{% if 'auto_email_settings' in segment %}active{% endif %}">
+                    <a href="/auto_email_settings">Auto Email Settings</a>
+                </li>
+                {% endif %}
+            </ul>
+        </li>
+        {% endif %}
+
+        {% if current_user.can_manage_master_location %}
+        <li class="nav-item {% if 'master_location' in segment %}active{% endif %}">
+          <a href="/master_location" class="nav-link">
+            <span class="pcoded-micon"><i class="feather icon-image"></i></span>
+            <span class="pcoded-mtext">Master Location</span>
+          </a>
+        </li>
+        {% endif %}
+
+        {% if current_user.can_manage_system_settings %}
+        <li data-username="camera settings" class="nav-item {% if 'settings' in segment or 'settings_camera' in segment %} active {% endif %}">
+          <a href="/settings" class="nav-link">
+            <span class="pcoded-micon"><i class="feather icon-settings"></i></span>
+            <span class="pcoded-mtext">NVR & SITE Settings</span>
+          </a>
+        </li>
+        {% endif %}
+        
+        {# Account Management selalu tampil (tambah / edit / ganti password / hapus akun).
+           Selama hak akses mati (config.ini [ACCESS] enabled = false), bagian Role dan centang
+           hak akses di halamannya disembunyikan. #}
+        {% if current_user.can_manage_users %}
+        <li class="nav-item {% if 'accounts' in segment %}active{% endif %}">
+          <a href="/accounts" class="nav-link ">
+            <span class="pcoded-micon"><i class="feather icon-users"></i></span>
+            <span class="pcoded-mtext">Account Management</span>
+          </a>
+        </li>
+        {% endif %}
+
+      </ul>
+    </div>
+  </div>
+</nav>
